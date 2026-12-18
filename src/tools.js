@@ -152,9 +152,15 @@ export function mountBaseConverter(root) {
       <button class="study-button" data-bc-preset="FF|16|10">FF₁₆ → 10</button>
       <button class="study-button" data-bc-preset="2024|10|16">2024₁₀ → 16</button>
     </div>
-    <div class="lab-output" id="bc-result"></div>
-    <div id="bc-visual"></div>
-    <div id="bc-steps"></div>
+    <div class="tool-split">
+      <div class="tool-split-main">
+        <div class="lab-output" id="bc-result"></div>
+        <div id="bc-visual"></div>
+      </div>
+      <aside class="tool-split-side">
+        <div id="bc-steps"></div>
+      </aside>
+    </div>
     <details class="lab-help"><summary>自定义字符集（64 位）</summary>
       <div class="lab-controls">
         <label style="flex:1 1 320px">字符序列 <input id="bc-alphabet" value="${esc(DIGITS)}" style="width:100%;font-family:ui-monospace,Consolas,monospace" autocomplete="off"></label>
@@ -2361,24 +2367,55 @@ function setupRelational(root) {
   ];
   root.innerHTML = `
     <h3>关系查询工具</h3>
-    <p>在示例关系表上设置选择条件与排序方式，观察关系代数中的选择、投影和排序如何作用于元组。</p>
+    <p>在示例关系表上设置选择条件、投影列与排序方式，观察关系代数中的选择、投影和排序如何作用于元组。</p>
     <div class="lab-controls">
       <label>课程 <select id="rq-course"><option value="all">全部</option><option>数学</option><option>计算机</option></select></label>
       <label>最低分 <input id="rq-min" type="number" min="0" max="100" value="80" style="width:70px"></label>
       <label>排序 <select id="rq-sort"><option value="id">按 id</option><option value="score-desc">按分数降序</option><option value="score-asc">按分数升序</option></select></label>
     </div>
-    <div class="lab-output" id="rq-output"></div>`;
+    <div class="lab-controls" id="rq-columns">
+      <span class="exp-state">投影列</span>
+      <label><input type="checkbox" data-rq-col="id" checked> id</label>
+      <label><input type="checkbox" data-rq-col="name" checked> name</label>
+      <label><input type="checkbox" data-rq-col="course" checked> course</label>
+      <label><input type="checkbox" data-rq-col="score" checked> score</label>
+    </div>
+    <div class="tool-split">
+      <div class="tool-split-main"><div class="lab-output" id="rq-output"></div></div>
+      <aside class="tool-split-side">
+        <div class="lab-output" id="rq-expr"></div>
+        <div id="rq-source"></div>
+      </aside>
+    </div>`;
 
+  const columns = ["id", "name", "course", "score"];
+  root.querySelector("#rq-source").innerHTML = table(
+    columns,
+    rows.map((row) => [String(row.id), esc(row.name), esc(row.course), String(row.score)]),
+    "原关系表 R"
+  );
   const update = () => {
     const course = root.querySelector("#rq-course").value;
     const min = Number(root.querySelector("#rq-min").value) || 0;
     const sort = root.querySelector("#rq-sort").value;
+    const selected = columns.filter((column) => root.querySelector(`[data-rq-col="${column}"]`)?.checked);
+    const expr = root.querySelector("#rq-expr");
+    const output = root.querySelector("#rq-output");
+    if (!selected.length) {
+      output.innerHTML = '<span style="color:#b4533f">至少选择一列进行投影。</span>';
+      expr.innerHTML = "投影列为空，查询没有结果。";
+      return;
+    }
     let result = rows.filter((row) => (course === "all" || row.course === course) && row.score >= min);
     if (sort === "score-desc") result = result.slice().sort((a, b) => b.score - a.score);
     if (sort === "score-asc") result = result.slice().sort((a, b) => a.score - b.score);
-    root.querySelector("#rq-output").innerHTML = `返回 ${result.length} 行
-      ${table(["id", "name", "course", "score"], result.map((row) => [String(row.id), esc(row.name), esc(row.course), String(row.score)]), "查询结果")}
+    output.innerHTML = `返回 ${result.length} 行
+      ${table(selected, result.map((row) => selected.map((column) => esc(String(row[column])))), "查询结果")}
       <p style="margin:8px 0 0">等价条件：course ${course === "all" ? "不限" : `= '${esc(course)}'`} 且 score ≥ ${min}。</p>`;
+    expr.innerHTML = `<b>关系代数表达式</b><br>
+      π<sub>${selected.map(esc).join(", ")}</sub>(
+      σ<sub>${course === "all" ? "" : `course = '${esc(course)}' ∧ `}score ≥ ${min}</sub>(R)
+      )`;
   };
   root.querySelectorAll("input,select").forEach((el) => el.addEventListener("input", update));
   update();
