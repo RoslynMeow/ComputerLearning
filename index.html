@@ -309,13 +309,14 @@
     .tool-workbench { display:block; }
     .tool-workbench-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 4px 8px; color:#8a9ba0; font-size:10px; }
     .tool-workbench-bar .study-button { padding:6px 10px; font-size:10px; }
-    .tool-workbench .tool-page-card { margin-top:0; }
+    .tool-workbench .tool-page-card { margin-top:0; overflow:visible; }
     .tool-related { margin-top:12px; padding:10px 14px; }
     .tool-related summary { cursor:pointer; color:#5e747c; font-size:11px; font-weight:700; }
     .tool-related .related-list { margin-top:8px; }
     .tool-page-card .lab-formulas { padding:9px 12px; }
     .tool-page-card .lab-controls { padding:8px 10px; gap:8px; }
-    .tool-page-card svg[viewBox] { max-height:48vh; }
+    .tool-page-card svg { min-width:0; }
+    .tool-page-card svg[viewBox] { width:100%; height:auto; max-height:48vh; }
     .gs-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(250px,320px); gap:12px; align-items:start; }
     .gs-main { min-width:0; }
     .gs-side { min-width:0; display:flex; flex-direction:column; gap:10px; }
@@ -324,6 +325,7 @@
     .tool-split-main { min-width:0; }
     .tool-split-side { min-width:0; display:flex; flex-direction:column; gap:10px; }
     .tool-split-side .lab-output { margin-top:0; }
+    .timeline-controls { position:sticky; bottom:0; z-index:2; background:rgba(255,255,255,.96); box-shadow:0 -8px 18px rgba(28,67,62,.08); backdrop-filter:blur(8px); }
     @media (max-width:900px) { .gs-layout, .tool-split { grid-template-columns:1fr; } }
     .tool-page-card::before { content:""; position:absolute; inset:0 0 auto; height:4px; background:linear-gradient(90deg,#168c81,#62b8a9 48%,#8f80cb); }
     @keyframes tool-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
@@ -464,7 +466,7 @@
       .study-body { flex-direction:column; gap:14px; padding:16px 14px 40px; }
       .study-body.tool-mode { padding:10px; }
       .tool-page-card { padding:14px; }
-      .tool-page-card svg[viewBox] { max-height:42vh; }
+      .tool-page-card svg[viewBox] { width:100%; height:auto; max-height:42vh; }
       .study-lead { font-size:14px; }
       .practice-card,.lab-card { padding:14px; }
     }

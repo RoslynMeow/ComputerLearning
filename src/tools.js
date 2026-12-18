@@ -613,7 +613,7 @@ function setupGraphStudio(root) {
     </div>
     <div class="gs-layout">
       <div class="gs-main">
-        <svg id="gs-canvas" viewBox="0 0 760 460" style="width:100%;height:auto;background:#fbfdfc;border:1px solid #e5ece9;border-radius:12px;cursor:crosshair;touch-action:none"></svg>
+        <svg id="gs-canvas" viewBox="0 0 760 460" tabindex="0" aria-label="图工具画布，点击添加顶点，点击顶点选择，再点另一个顶点连边" style="width:100%;height:auto;background:#fbfdfc;border:1px solid #e5ece9;border-radius:12px;cursor:crosshair;touch-action:none"></svg>
       </div>
       <aside class="gs-side">
         <div class="lab-output" id="gs-analysis"></div>
@@ -710,6 +710,12 @@ function setupGraphStudio(root) {
     for (const v of graph.vertices) {
       const group = document.createElementNS(NS, "g");
       group.setAttribute("transform", `translate(${v.x},${v.y})`);
+      const hit = document.createElementNS(NS, "circle");
+      hit.setAttribute("r", "27");
+      hit.setAttribute("fill", "transparent");
+      hit.dataset.id = v.id;
+      hit.style.cursor = "grab";
+      group.append(hit);
       const circle = document.createElementNS(NS, "circle");
       circle.setAttribute("r", "17");
       circle.setAttribute("fill", v.id === graph.selected ? "#168c81" : palette[(componentOf.get(v.id) ?? 0) % palette.length]);
@@ -847,6 +853,7 @@ function setupGraphStudio(root) {
     drag = { id, dx: vertex.x - point.x, dy: vertex.y - point.y, startX: point.x, startY: point.y };
     moved = false;
     try { svg.setPointerCapture?.(event.pointerId); } catch {}
+    try { svg.focus({ preventScroll: true }); } catch {}
     event.preventDefault();
   });
 
@@ -886,6 +893,28 @@ function setupGraphStudio(root) {
     graph.nextLabel += 1;
     graph.vertices.push(vertex);
     refresh();
+  });
+  svg.addEventListener("keydown", (event) => {
+    if (!graph.selected) return;
+    const vertex = vertexById(graph.selected);
+    if (!vertex) return;
+    const step = event.shiftKey ? 24 : 8;
+    const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (moves[event.key]) {
+      vertex.x = Math.max(22, Math.min(738, vertex.x + moves[event.key][0]));
+      vertex.y = Math.max(22, Math.min(438, vertex.y + moves[event.key][1]));
+      drawCanvas();
+      event.preventDefault();
+    } else if (event.key === "Delete" || event.key === "Backspace") {
+      graph.vertices = graph.vertices.filter((item) => item.id !== graph.selected);
+      graph.edges = graph.edges.filter((edge) => edge.a !== graph.selected && edge.b !== graph.selected);
+      graph.selected = null;
+      refresh();
+      event.preventDefault();
+    } else if (event.key === "Escape") {
+      graph.selected = null;
+      refresh();
+    }
   });
 
   root.querySelector("#gs-clear").addEventListener("click", () => {
@@ -992,6 +1021,67 @@ function runDijkstra(edges, labels, start) {
   return { dist, prev };
 }
 
+function shortestPathGraphSVG({ edges, labels, start, end, prev, directed, reachable }) {
+  const keyOf = (a, b) => directed ? `${a}->${b}` : [a, b].sort().join("|");
+  const unique = new Map();
+  for (const edge of edges) {
+    const key = keyOf(edge.a, edge.b);
+    if (!unique.has(key)) unique.set(key, edge);
+  }
+  const n = labels.length;
+  const cx = 260;
+  const cy = 190;
+  const radius = n <= 1 ? 0 : Math.min(135, 58 + n * 11);
+  const points = new Map(labels.map((id, index) => {
+    const angle = (index / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
+    return [id, { x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius }];
+  }));
+  const pathEdges = new Set();
+  const pathNodes = new Set();
+  if (reachable) {
+    let cur = end;
+    pathNodes.add(start);
+    while (cur !== undefined && cur !== start) {
+      const previous = prev.get(cur);
+      if (previous === undefined) break;
+      pathEdges.add(keyOf(previous, cur));
+      pathNodes.add(cur);
+      pathNodes.add(previous);
+      cur = previous;
+    }
+  }
+  const lines = [...unique.values()].map((edge) => {
+    const a = points.get(edge.a);
+    const b = points.get(edge.b);
+    if (!a || !b) return "";
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = Math.hypot(dx, dy) || 1;
+    const ux = dx / length;
+    const uy = dy / length;
+    const onPath = pathEdges.has(keyOf(edge.a, edge.b));
+    const x1 = a.x + ux * 19;
+    const y1 = a.y + uy * 19;
+    const x2 = b.x - ux * 27;
+    const y2 = b.y - uy * 27;
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${onPath ? "#168c81" : "#b5cbc6"}" stroke-width="${onPath ? 3.2 : 1.8}" ${directed ? 'marker-end="url(#sp-arrow)"' : ""} />
+      <text x="${mx}" y="${my - 6}" text-anchor="middle" font-size="10" font-weight="700" fill="${onPath ? "#168c81" : "#758c87"}" paint-order="stroke" stroke="#fbfdfc" stroke-width="3">${edge.w}</text>`;
+  }).join("");
+  const nodes = labels.map((id) => {
+    const point = points.get(id);
+    const isStart = id === start;
+    const isEnd = id === end;
+    const onPath = pathNodes.has(id);
+    return `<circle cx="${point.x}" cy="${point.y}" r="18" fill="${isStart ? "#b9e3d9" : isEnd ? "#f3d6a4" : onPath ? "#e4f4ef" : "#fff"}" stroke="${onPath || isStart || isEnd ? "#168c81" : "#9dbdb6"}" stroke-width="${onPath || isStart || isEnd ? 2.4 : 1.8}" />
+      <text x="${point.x}" y="${point.y}" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="700" fill="#31515a">${esc(id)}</text>`;
+  }).join("");
+  return `<svg viewBox="0 0 520 380" class="exp-graph" role="img" aria-label="最短路示意">
+    <defs><marker id="sp-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#9dbdb6"></path></marker></defs>
+    ${lines}${nodes}</svg>`;
+}
+
 function setupShortestPath(root) {
   root.innerHTML = `
     <h3>最短路工具</h3>
@@ -1006,8 +1096,13 @@ function setupShortestPath(root) {
       <button class="study-button" id="sp-example">示例</button>
       <button class="study-button" id="sp-clear">清空路径</button>
     </div>
-    <div class="lab-output" id="sp-output"></div>
-    <div id="sp-table"></div>`;
+    <div class="tool-split">
+      <div class="tool-split-main"><div id="sp-graph"></div></div>
+      <aside class="tool-split-side">
+        <div class="lab-output" id="sp-output"></div>
+        <div id="sp-table"></div>
+      </aside>
+    </div>`;
 
   const edgeInput = root.querySelector("#sp-edges");
   const directedInput = root.querySelector("#sp-directed");
@@ -1015,6 +1110,7 @@ function setupShortestPath(root) {
   const endSelect = root.querySelector("#sp-end");
   const output = root.querySelector("#sp-output");
   const tableBox = root.querySelector("#sp-table");
+  const graphBox = root.querySelector("#sp-graph");
 
   const update = () => {
     const { edges, labels } = parseWeightedEdges(edgeInput.value, directedInput.checked);
@@ -1022,6 +1118,7 @@ function setupShortestPath(root) {
       startSelect.innerHTML = endSelect.innerHTML = "";
       output.textContent = "请输入至少一条格式正确的边，例如 A-B:4。";
       tableBox.innerHTML = "";
+      graphBox.innerHTML = "";
       return;
     }
     const oldStart = startSelect.value;
@@ -1034,6 +1131,7 @@ function setupShortestPath(root) {
     if (negative) {
       output.innerHTML = '<span style="color:#b4533f">Dijkstra 不适用于负权边。</span>';
       tableBox.innerHTML = "";
+      graphBox.innerHTML = shortestPathGraphSVG({ edges, labels, start: startSelect.value, end: endSelect.value, prev: new Map(), directed: directedInput.checked, reachable: false });
       return;
     }
     const start = startSelect.value;
@@ -1050,7 +1148,9 @@ function setupShortestPath(root) {
       return path.join(" → ");
     };
     const distance = dist.get(end);
-    output.innerHTML = Number.isFinite(distance)
+    const reachable = Number.isFinite(distance);
+    graphBox.innerHTML = shortestPathGraphSVG({ edges, labels, start, end, prev, directed: directedInput.checked, reachable });
+    output.innerHTML = reachable
       ? `<b>${esc(start)} → ${esc(end)} 的最短距离：${distance}</b><br>路径：${esc(pathTo(end))}`
       : `<b>${esc(start)} 无法到达 ${esc(end)}</b>`;
     tableBox.innerHTML = table(
@@ -1774,7 +1874,7 @@ function setupSorting(root) {
     </div>
     <div id="so-bars" style="height:190px;display:flex;align-items:flex-end;justify-content:center;gap:9px;padding:12px 4px"></div>
     <div class="lab-output" id="so-caption"></div>
-    <div class="lab-controls">
+    <div class="lab-controls timeline-controls">
       <button class="study-button" id="so-prev">上一步</button>
       <input id="so-step" type="range" min="0" max="0" value="0" style="flex:1">
       <button class="study-button" id="so-next">下一步</button>
@@ -1875,7 +1975,7 @@ function setupTrace(root) {
     </div>
     <div class="lab-step" id="tr-items"></div>
     <div class="lab-output" id="tr-state"></div>
-    <div class="lab-controls">
+    <div class="lab-controls timeline-controls">
       <button class="study-button" id="tr-prev">上一步</button>
       <input id="tr-step" type="range" min="0" max="0" value="0" style="flex:1">
       <button class="study-button" id="tr-next">下一步</button>
